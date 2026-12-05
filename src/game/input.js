@@ -6,6 +6,7 @@ export class Input {
     this.keys = new Set();
     this.touch = app.touchMode;
     this.locked = false;
+    this._unlocking = false;
     this.dragging = false;
     this.stick = { id: null, ox: 0, oy: 0 };
     this.look = { id: null, x: 0, y: 0 };
@@ -21,8 +22,17 @@ export class Input {
       if (app.state === 'playing') {
         if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space') app.interact();
         else if (e.code === 'Escape' || e.code === 'KeyP') app.pause();
+        else if (e.code === 'KeyM' || e.code === 'Tab') {
+          e.preventDefault();
+          app.openMap();
+        }
       } else if (app.state === 'paused') {
         if (e.code === 'Escape' || e.code === 'KeyP') app.resume();
+      } else if (app.state === 'map') {
+        if (e.code === 'Escape' || e.code === 'KeyM' || e.code === 'KeyP' || e.code === 'Tab') {
+          e.preventDefault();
+          app.closeMap();
+        }
       } else if (app.state === 'inspect') {
         if (e.code === 'Escape' || e.code === 'KeyE') app.closeInspect();
       }
@@ -40,7 +50,15 @@ export class Input {
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
       app.ui.setLockHint(false);
-      if (!this.locked && app.state === 'playing' && !this.touch) app.pause();
+      if (!this.locked) {
+        if (this._unlocking) {
+          this._unlocking = false;
+          return;
+        }
+        if (app.state === 'playing' && !this.touch) app.pause();
+      } else {
+        this._unlocking = false;
+      }
     });
     canvas.addEventListener('mousedown', () => {
       if (!this.touch && !this.locked) this.dragging = true;
@@ -138,7 +156,10 @@ export class Input {
   }
 
   unlock() {
-    if (document.pointerLockElement) document.exitPointerLock();
+    if (document.pointerLockElement) {
+      this._unlocking = true;
+      document.exitPointerLock();
+    }
   }
 
   sync() {

@@ -74,29 +74,59 @@ function dingGeo() {
   return merge(parts);
 }
 
-// 日晷：石座 + 斜置圆盘（盘面垂直于极轴）+ 铜指针
+// 日晷：石座 + 斜置圆盘（盘面垂直于极轴，晷针指向北天极）+ 铜针与时刻线
 const LAT_ELEV = (39.9 * Math.PI) / 180;
+const RG_R = 0.58; // 晷面半径
+const RG_T = 0.08; // 晷面厚度
+const RG_TILT = -(Math.PI / 2 - LAT_ELEV); // 绕 X 轴的倾角：盘面法线指向北天极
+const RG_CY = 1.75 + RG_R * Math.cos(LAT_ELEV); // 盘心高度：盘的最低点正好落在柱头
+const RG_CZ = 0.1;
+
 function riguangStoneGeo() {
   const parts = [];
-  parts.push(xf(box(1.0, 0.22, 1.0), 0, 0.11, 0));
-  parts.push(xf(box(0.8, 0.14, 0.8), 0, 0.29, 0));
-  parts.push(xf(box(0.36, 1.05, 0.36), 0, 0.88, 0));
-  parts.push(xf(box(0.62, 0.12, 0.62), 0, 1.46, 0));
-  // 圆盘：法线指向北天极（仰角 = 纬度）
-  const disk = cyl(0.56, 0.56, 0.07, 36);
-  disk.rotateX(-(Math.PI / 2 - LAT_ELEV));
-  disk.translate(0, 1.46 + 0.06 + 0.56 * Math.sin(LAT_ELEV), 0.56 * Math.cos(LAT_ELEV) * 0.0);
+  parts.push(xf(box(1.1, 0.2, 1.1), 0, 0.1, 0));
+  parts.push(xf(box(0.88, 0.16, 0.88), 0, 0.28, 0));
+  parts.push(xf(box(0.4, 1.24, 0.4), 0, 0.98, 0));
+  parts.push(xf(box(0.7, 0.15, 0.7), 0, 1.675, 0));
+  // 圆盘
+  const disk = cyl(RG_R, RG_R, RG_T, 40);
+  disk.rotateX(RG_TILT);
+  disk.translate(0, RG_CY, RG_CZ);
   parts.push(disk);
-  // 托架
-  parts.push(xf(box(0.12, 0.5, 0.5), 0, 1.66, 0));
+  // 盘沿
+  const rim = torus(RG_R, 0.04, 8, 40);
+  rim.rotateX(-Math.PI / 2);
+  rim.rotateX(RG_TILT);
+  rim.translate(0, RG_CY, RG_CZ);
+  parts.push(rim);
+  // 托架：托住晷盘下沿背侧并插入柱头，让开南面晷针与时刻线
+  const back = box(0.22, 0.26, 0.24);
+  back.translate(0, -(RG_T / 2 + 0.13), -(RG_R - 0.12));
+  back.rotateX(RG_TILT);
+  back.translate(0, RG_CY, RG_CZ);
+  parts.push(back);
   return merge(parts);
 }
 
 function riguangBronzeGeo() {
-  const rod = cyl(0.014, 0.014, 1.0, 8);
-  rod.rotateX(-(Math.PI / 2 - LAT_ELEV));
-  rod.translate(0, 1.46 + 0.06 + 0.56 * Math.sin(LAT_ELEV), 0);
-  return rod;
+  const parts = [];
+  // 晷针：贯穿盘心，两端露出
+  const rod = cyl(0.014, 0.014, 1.2, 8);
+  rod.rotateX(RG_TILT);
+  rod.translate(0, RG_CY, RG_CZ);
+  parts.push(rod);
+  // 两面各十二道时刻线
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 12; i++) {
+      const ln = box(0.36, 0.006, 0.012);
+      ln.translate(0.32, s * (RG_T / 2 + 0.002), 0);
+      ln.rotateY((i / 12) * Math.PI * 2);
+      ln.rotateX(RG_TILT);
+      ln.translate(0, RG_CY, RG_CZ);
+      parts.push(ln);
+    }
+  }
+  return merge(parts);
 }
 
 // 嘉量：汉白玉石亭 + 鎏金铜嘉量
@@ -117,9 +147,10 @@ function jialiangStoneGeo() {
 
 function jialiangBronzeGeo() {
   const parts = [];
-  parts.push(xf(cyl(0.27, 0.27, 0.5, 20), 0, 1.65, 0));
-  parts.push(xf(cyl(0.3, 0.3, 0.04, 20), 0, 1.92, 0));
-  for (const sx of [-1, 1]) parts.push(xf(box(0.06, 0.4, 0.16), sx * 0.31, 1.65, 0));
+  parts.push(xf(cyl(0.3, 0.3, 0.52, 24), 0, 1.56, 0)); // 落在石座顶面（1.30）上
+  parts.push(xf(cyl(0.33, 0.33, 0.05, 24), 0, 1.845, 0)); // 盖
+  parts.push(xf(sphere(0.07, 10, 8), 0, 1.91, 0)); // 盖钮
+  for (const sx of [-1, 1]) parts.push(xf(torus(0.13, 0.028, 6, 12, Math.PI), sx * 0.31, 1.56, 0, 0, Math.PI / 2, 0)); // 双耳
   return merge(parts);
 }
 
@@ -152,7 +183,7 @@ export function placeRiguang(ctx, x, y, z) {
 
 export function placeJialiang(ctx, x, y, z) {
   ctx.inst('jialiangStone', 'marble', mat4(x, y, z));
-  ctx.inst('jialiangBronze', 'gilt', mat4(x, y, z));
+  ctx.inst('jialiangBronze', 'gold', mat4(x, y, z));
   ctx.circle(x, z, 1.35);
 }
 

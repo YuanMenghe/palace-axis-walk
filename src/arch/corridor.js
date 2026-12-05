@@ -19,8 +19,8 @@ export function buildCorridor(ctx, o) {
   const hw = L / 2;
   const hd = depth / 2;
   const mat = o.mat || 'wallred';
-  const wc = ctx.wp(0, 0);
-  ctx.begin(o.id, [wc[0], o.y + colH, wc[1]], o.x, o.y, o.z, o.rot || 0);
+  // 区块中心取本廊自身的位置（LOD 距离按区块中心判定）
+  ctx.begin(o.id, [o.x, o.y + colH, o.z], o.x, o.y, o.z, o.rot || 0);
   const yLo = o.y - 0.6;
 
   if (fh > 0) {

@@ -22,17 +22,18 @@ export class Batcher {
     return id;
   }
 
-  // geoKey / matKey 指向 Registry 中的几何体与材质；matrix 为世界矩阵
+  // geoKey / matKey 指向 Registry 中的几何体与材质；matrix 为世界矩阵；color 为逐实例颜色（可空）
   add(chunkId, geoKey, matKey, matrix, color = null) {
     const ch = this.chunks.get(chunkId);
     if (!ch) throw new Error('未知区块 ' + chunkId);
     const key = geoKey + '|' + matKey + '|' + (color ? 'c' : '');
     let it = ch.items.get(key);
     if (!it) {
-      it = { geoKey, matKey, mats: [], color };
+      it = { geoKey, matKey, mats: [], colors: color ? [] : null };
       ch.items.set(key, it);
     }
     it.mats.push(matrix.clone());
+    if (it.colors) it.colors.push(color.clone());
   }
 
   // LOD 对：近处用 near，dist 之外用 far
@@ -51,14 +52,14 @@ export class Batcher {
   build(parent, registry, { castShadow = true, receiveShadow = true } = {}) {
     const off = new THREE.Matrix4();
     const m = new THREE.Matrix4();
-    const make = (geoKey, matKey, mats, color) => {
+    const make = (geoKey, matKey, mats, colors) => {
       const geo = registry.geo(geoKey);
       const mat = registry.mat(matKey);
       const mesh = new THREE.InstancedMesh(geo, mat, mats.length);
       for (let i = 0; i < mats.length; i++) {
         m.multiplyMatrices(off, mats[i]);
         mesh.setMatrixAt(i, m);
-        if (color) mesh.setColorAt(i, color);
+        if (colors) mesh.setColorAt(i, colors[i]);
       }
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
@@ -79,7 +80,7 @@ export class Batcher {
           lod.addLevel(make(it.farGeo, it.farMat, it.mats, null), it.dist, 0.06);
           group.add(lod);
         } else {
-          group.add(make(it.geoKey, it.matKey, it.mats, it.color));
+          group.add(make(it.geoKey, it.matKey, it.mats, it.colors));
         }
       }
       ch.items.clear();

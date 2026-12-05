@@ -169,6 +169,26 @@ export function riverPatch(shader) {
   );
 }
 
+// alphaToCoverage 的边缘宽度为 0 时 smoothstep(edge0, edge0, x) 在 GLSL 里未定义，
+// 部分驱动会把不透明区域整片丢弃；给宽度一个下限，保证不透明区域稳定保留
+export function alphaCoveragePatch(shader) {
+  shader.fragmentShader = ins(
+    shader.fragmentShader,
+    '#include <alphatest_fragment>',
+    /* glsl */ `
+#ifdef USE_ALPHATEST
+	#ifdef ALPHA_TO_COVERAGE
+	diffuseColor.a = smoothstep( alphaTest, alphaTest + max( fwidth( diffuseColor.a ), 1e-3 ), diffuseColor.a );
+	if ( diffuseColor.a == 0.0 ) discard;
+	#else
+	if ( diffuseColor.a < alphaTest ) discard;
+	#endif
+#endif
+`,
+    'replace'
+  );
+}
+
 // 三平面投影（无 UV 的雕刻体：石狮、玉山等）：按物体空间坐标采样一张细节贴图
 export function triplanarPatch(texKey, scale = 1, strength = 1) {
   const name = 'tri' + texKey + '_' + scale + '_' + strength;

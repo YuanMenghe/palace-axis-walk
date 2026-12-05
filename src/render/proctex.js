@@ -22,8 +22,52 @@ export function noiseTexture() {
   return canvasTexture(c, { aniso: 1 });
 }
 
+// 树叶面片用的 mipmap：颜色取平均，alpha 取 2×2 的最大值。
+// 直接取平均的话，远处 alpha 会整体低于阈值，面片变稀甚至整片消失；
+// 取最大值则叶丛的轮廓在中等距离上仍然保留（略变胖），不会退化成实心矩形
+function leafMips(data, w, h) {
+  const mips = [{ data, width: w, height: h }];
+  let cw = w;
+  let ch = h;
+  let cur = data;
+  while (cw > 1 || ch > 1) {
+    const nw = Math.max(1, cw >> 1);
+    const nh = Math.max(1, ch >> 1);
+    const nd = new Uint8Array(nw * nh * 4);
+    for (let y = 0; y < nh; y++) {
+      for (let x = 0; x < nw; x++) {
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        let a = 0;
+        for (let dy = 0; dy < 2; dy++) {
+          for (let dx = 0; dx < 2; dx++) {
+            const si = (Math.min(ch - 1, y * 2 + dy) * cw + Math.min(cw - 1, x * 2 + dx)) * 4;
+            r += cur[si];
+            g += cur[si + 1];
+            b += cur[si + 2];
+            a = Math.max(a, cur[si + 3]);
+          }
+        }
+        const di = (y * nw + x) * 4;
+        nd[di] = r / 4;
+        nd[di + 1] = g / 4;
+        nd[di + 2] = b / 4;
+        nd[di + 3] = a;
+      }
+    }
+    mips.push({ data: nd, width: nw, height: nh });
+    cur = nd;
+    cw = nw;
+    ch = nh;
+  }
+  return mips;
+}
+
 // 把带透明通道的 Canvas 转成贴图（透明像素填入平均色，避免 mipmap 出现黑边）
-export function alphaTexture(canvas, { srgb = true, aniso = 4 } = {}) {
+// fade：边缘渐隐宽度（0~1，按到边界的距离），用于树叶面片，避免露出矩形轮廓
+// leafMip：按树叶方式生成 mipmap（alpha 取最大值）
+export function alphaTexture(canvas, { srgb = true, aniso = 4, fade = 0, leafMip = false } = {}) {
   const w = canvas.width;
   const h = canvas.height;
   const src = canvas.getContext('2d').getImageData(0, 0, w, h).data;
@@ -50,7 +94,7 @@ export function alphaTexture(canvas, { srgb = true, aniso = 4 } = {}) {
     for (let x = 0; x < w; x++) {
       const si = (sy * w + x) * 4;
       const di = (y * w + x) * 4;
-      const a = src[si + 3];
+      let a = src[si + 3];
       if (a > 8) {
         out[di] = src[si];
         out[di + 1] = src[si + 1];
@@ -60,15 +104,27 @@ export function alphaTexture(canvas, { srgb = true, aniso = 4 } = {}) {
         out[di + 1] = g;
         out[di + 2] = b;
       }
+      if (fade > 0) {
+        const u = Math.abs(((x + 0.5) / w) * 2 - 1);
+        const v = Math.abs(((y + 0.5) / h) * 2 - 1);
+        const k = clamp01((1 - Math.max(u, v)) / fade);
+        a = Math.round(a * k * k * (3 - 2 * k));
+      }
       out[di + 3] = a;
     }
   }
   const t = new THREE.DataTexture(out, w, h, THREE.RGBAFormat);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  t.generateMipmaps = true;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.anisotropy = aniso;
+  if (leafMip) {
+    t.mipmaps = leafMips(out, w, h);
+    t.generateMipmaps = false;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+  } else {
+    t.generateMipmaps = true;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+  }
   t.needsUpdate = true;
   return t;
 }
@@ -239,6 +295,21 @@ function leafCanvas() {
   return { c, ctx };
 }
 
+// 树叶面片：边缘渐隐 + 保轮廓的 mipmap + 较高的各向异性（斜看时不至于糊成一片）
+const LEAF_OPT = { fade: 0.22, leafMip: true, aniso: 8 };
+
+// 在画布内取点：中间密、四周疏，且保证元素不越出边界
+function leafSpot(rng, margin, R = 104) {
+  for (let i = 0; i < 30; i++) {
+    const a = rng.range(0, Math.PI * 2);
+    const rr = Math.pow(rng.range(0, 1), 0.7) * R;
+    const x = 128 + Math.cos(a) * rr;
+    const y = 128 + Math.sin(a) * rr;
+    if (x > margin && x < 256 - margin && y > margin && y < 256 - margin) return [x, y];
+  }
+  return [128, 128];
+}
+
 // 侧柏/桧柏：带鳞叶的小枝
 export function cypressLeafTexture() {
   const { c, ctx } = leafCanvas();
@@ -271,12 +342,12 @@ export function cypressLeafTexture() {
       }
     }
   };
-  twig(128, 250, -Math.PI / 2, 190, 4, 0);
-  for (let i = 0; i < 9; i++) {
-    const t = rng.range(0.12, 0.85);
-    twig(128, 250 - 190 * t, -Math.PI / 2 + rng.sign() * rng.range(0.55, 1.0), rng.range(60, 110), 2.6, 1);
+  twig(128, 236, -Math.PI / 2, 180, 4, 0);
+  for (let i = 0; i < 11; i++) {
+    const t = rng.range(0.1, 0.9);
+    twig(128, 236 - 180 * t, -Math.PI / 2 + rng.sign() * rng.range(0.55, 1.0), rng.range(55, 100), 2.6, 1);
   }
-  return alphaTexture(c);
+  return alphaTexture(c, LEAF_OPT);
 }
 
 // 银杏：扇形叶
@@ -312,16 +383,17 @@ export function ginkgoLeafTexture() {
   ctx.strokeStyle = 'rgb(110,96,78)';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(128, 256);
-  ctx.quadraticCurveTo(120, 170, 132, 90);
+  ctx.moveTo(128, 240);
+  ctx.quadraticCurveTo(120, 170, 132, 92);
   ctx.stroke();
-  for (let i = 0; i < 54; i++) {
-    const t = rng.range(0.1, 1);
-    const x = 128 + rng.gauss() * 58 * t;
-    const y = 250 - t * 190 + rng.gauss() * 14;
-    fan(x, y, rng.gauss() * 1.2, rng.range(15, 23));
+  for (let i = 0; i < 78; i++) {
+    const t = rng.range(0.08, 1);
+    const x = 128 + rng.gauss() * 52 * t;
+    const y = 236 - t * 176 + rng.gauss() * 12;
+    if (x < 34 || x > 222 || y < 34 || y > 222) continue;
+    fan(x, y, rng.gauss() * 1.2, rng.range(14, 22));
   }
-  return alphaTexture(c);
+  return alphaTexture(c, LEAF_OPT);
 }
 
 // 海棠/桃李：五瓣花
@@ -329,15 +401,14 @@ export function blossomLeafTexture(petal = [246, 196, 206], seed = 303) {
   const { c, ctx } = leafCanvas();
   const rng = new RNG(seed);
   // 少量嫩叶
-  for (let i = 0; i < 10; i++) {
-    const x = rng.range(40, 216);
-    const y = rng.range(50, 220);
+  for (let i = 0; i < 16; i++) {
+    const [x, y] = leafSpot(rng, 40);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rng.range(0, 6.28));
     ctx.fillStyle = `rgb(${Math.floor(rng.range(120, 160))},${Math.floor(rng.range(160, 200))},${Math.floor(rng.range(90, 120))})`;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 20, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 18, 8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -360,14 +431,18 @@ export function blossomLeafTexture(petal = [246, 196, 206], seed = 303) {
     ctx.arc(x, y, r * 0.16, 0, Math.PI * 2);
     ctx.fill();
   };
-  for (let i = 0; i < 34; i++) flower(rng.range(26, 230), rng.range(26, 230), rng.range(11, 16));
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 76; i++) {
+    const [x, y] = leafSpot(rng, 30);
+    flower(x, y, rng.range(10, 15));
+  }
+  for (let i = 0; i < 22; i++) {
+    const [x, y] = leafSpot(rng, 28);
     ctx.fillStyle = `rgb(${petal[0]},${Math.floor(petal[1] * 0.8)},${Math.floor(petal[2] * 0.85)})`;
     ctx.beginPath();
-    ctx.arc(rng.range(30, 226), rng.range(30, 226), rng.range(3, 5), 0, Math.PI * 2);
+    ctx.arc(x, y, rng.range(3, 5), 0, Math.PI * 2);
     ctx.fill();
   }
-  return alphaTexture(c);
+  return alphaTexture(c, LEAF_OPT);
 }
 
 // 玉兰：杯状白花
@@ -396,8 +471,11 @@ export function magnoliaLeafTexture() {
     }
     ctx.restore();
   };
-  for (let i = 0; i < 17; i++) flower(rng.range(40, 216), rng.range(60, 220), rng.range(24, 34), rng.gauss() * 0.5);
-  return alphaTexture(c);
+  for (let i = 0; i < 34; i++) {
+    const [x, y] = leafSpot(rng, 48);
+    flower(x, y, rng.range(22, 31), rng.gauss() * 0.5);
+  }
+  return alphaTexture(c, LEAF_OPT);
 }
 
 // 元宝枫/黄栌：掌状叶
@@ -422,8 +500,11 @@ export function mapleLeafTexture() {
     ctx.fill();
     ctx.restore();
   };
-  for (let i = 0; i < 64; i++) leaf(rng.range(30, 226), rng.range(30, 226), rng.range(11, 17), rng.range(0, 6.28));
-  return alphaTexture(c);
+  for (let i = 0; i < 96; i++) {
+    const [x, y] = leafSpot(rng, 32);
+    leaf(x, y, rng.range(11, 17), rng.range(0, 6.28));
+  }
+  return alphaTexture(c, LEAF_OPT);
 }
 
 // 竹叶

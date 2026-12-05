@@ -14,6 +14,8 @@ import { buildRockery } from '../props/rockery.js';
 const PI = Math.PI;
 const WALLS = Array(3).fill('wall');
 const OPEN3 = Array(3).fill('open');
+// 中轴线上的殿宇：明间前后开门，殿内可穿行
+const axisDoors = (n) => Array.from({ length: n }, (_, k) => (k === (n - 1) / 2 ? 'dooropen' : 'door'));
 
 export const WORLD = {
   spawn: [0, 30],
@@ -29,8 +31,8 @@ export const WORLD = {
     { name: '太和门广场', sub: '内金水河 · 五座内金水桥', x0: -45, x1: 45, z0: -83, z1: -8 },
     { name: '太和门', sub: '紫禁城内最大的宫门 · 重檐歇山顶', x0: -30, x1: 30, z0: -105, z1: -83 },
     { name: '太和殿广场', sub: '御道 · 铜缸 · 东西廊庑', x0: -56, x1: 56, z0: -176, z1: -105 },
-    { name: '太和殿', sub: '重檐庑殿顶 · 面阔十一间 · 殿内悬「建極綏猷」', x0: -50, x1: 50, z0: -228, z1: -176 },
-    { name: '中和殿', sub: '单檐四角攒尖顶 · 殿内悬「允執厥中」', x0: -41, x1: 41, z0: -246, z1: -228 },
+    { name: '太和殿', sub: '重檐庑殿顶 · 面阔十一间 · 殿内悬「建極綏猷」', x0: -50, x1: 50, z0: -224, z1: -176 },
+    { name: '中和殿', sub: '单檐四角攒尖顶 · 殿内悬「允執厥中」', x0: -41, x1: 41, z0: -246, z1: -224 },
     { name: '保和殿', sub: '重檐歇山顶 · 殿内悬「皇建有極」', x0: -36, x1: 36, z0: -290, z1: -246 },
     { name: '乾清门广场', sub: '内廷正门 · 琉璃影壁', x0: -48, x1: 48, z0: -322, z1: -290 },
     { name: '乾清宫', sub: '重檐庑殿顶 · 殿内悬「正大光明」', x0: -48, x1: 48, z0: -386, z1: -322 },
@@ -49,6 +51,93 @@ export const WORLD = {
     { id: 'censer', x: 7.5, y: 1.6, z: -464.2, ry: -0.4, stand: [0.7, 0.95, 0.7] },
     { id: 'jade', x: -17, y: 0, z: -501, ry: 0.5, stand: [1.6, 0.35, 1.3] },
   ],
+  // 舆图（北在右）：形状为 [类型, x0, x1, z0, z1]（世界坐标），节点为可前往的地点
+  map: {
+    vb: [-50, -68, 600, 136],
+    shapes: [
+      // 外城墙与午门
+      ['wall', -64, -63, -546, 48], ['wall', 63, 64, -546, 48], ['wall', -64, 64, 46.8, 48], ['wall', -64, 64, -546, -544.8],
+      ['gate', -55, 55, -8, 8], ['wall', -55, -37, 8, 48], ['wall', 37, 55, 8, 48],
+      // 太和门
+      ['platform', -30, 30, -105, -83], ['hall', -23.4, 23.4, -102.6, -85.4],
+      // 太和殿广场两侧：弘义阁、体仁阁与廊庑
+      ['hall', -63, -50, -152, -129], ['hall', 50, 63, -152, -129],
+      ['hall', -60.5, -55.5, -127, -108], ['hall', 55.5, 60.5, -127, -108],
+      ['hall', -60.5, -55.5, -173, -154], ['hall', 55.5, 60.5, -173, -154],
+      // 三台与三大殿
+      ['platform', -50, 50, -246, -176], ['platform', -36, 36, -286, -246],
+      ['platform', -45.5, 45.5, -246, -180.5], ['platform', -31.5, 31.5, -281.5, -246],
+      ['platform', -41, 41, -246, -185], ['platform', -27, 27, -277, -246],
+      ['hall', -30.2, 30.2, -219, -191], ['hall', -6, 6, -242, -230], ['hall', -23, 23, -270, -251],
+      // 乾清门广场
+      ['hall', -50.5, -45.5, -310, -290], ['hall', 45.5, 50.5, -310, -290],
+      ['wall', -50, -16, -315.5, -314.5], ['wall', 16, 50, -315.5, -314.5],
+      ['platform', -16, 16, -322, -308], ['hall', -12, 12, -320, -310],
+      // 后三宫
+      ['platform', -4, 4, -352, -322], ['platform', -30, 30, -386, -352],
+      ['hall', -21.5, 21.5, -381.2, -358.8],
+      ['platform', -9, 9, -404, -386], ['hall', -5.7, 5.7, -400.7, -389.3],
+      ['platform', -28, 28, -430, -404], ['hall', -21.5, 21.5, -427, -406],
+      ['hall', -52.5, -47.5, -431, -325], ['hall', 47.5, 52.5, -431, -325],
+      ['wall', -52, -12.6, -440.4, -439.6], ['wall', 12.6, 52, -440.4, -439.6],
+      ['gate', -10.4, 10.4, -444.3, -435.7],
+      // 御花园
+      ['green', -42, 42, -514, -440],
+      ['wall', -42.4, -41.6, -514, -440], ['wall', 41.6, 42.4, -514, -440],
+      ['wall', -42, -12.6, -514.4, -513.6], ['wall', 12.6, 42, -514.4, -513.6],
+      ['wall', -17.3, -16.7, -488, -454], ['wall', 16.7, 17.3, -488, -454],
+      ['wall', -17, -5.2, -454.3, -453.7], ['wall', 5.2, 17, -454.3, -453.7],
+      ['wall', -17, -4.8, -488.3, -487.7], ['wall', 4.8, 17, -488.3, -487.7],
+      ['gate', -5.1, 5.1, -457.9, -450.1], ['platform', -15, 15, -482.6, -462], ['hall', -11.8, 11.8, -480.2, -467.8],
+      ['gate', -4.8, 4.8, -490.4, -485.6],
+      ['hall', 21.5, 30.5, -452.5, -441.5], ['hall', -30.5, -21.5, -452.5, -441.5],
+      ['hall', 24.2, 33.8, -491.4, -480.6], ['hall', -33.8, -24.2, -491.4, -480.6],
+      ['rock', 20, 37, -511.5, -496],
+      ['hall', -39.8, -20.2, -511, -501],
+      ['hall', -39.2, -28.8, -481.8, -462.2], ['hall', 28.8, 39.2, -481.8, -462.2],
+      // 顺贞门与神武门
+      ['gate', -10.4, 10.4, -518.3, -509.7], ['gate', -30, 30, -538, -524],
+      ['wall', -64, -30, -531.7, -530.3], ['wall', 30, 64, -531.7, -530.3],
+    ],
+    river: { z: -56, curve: 3.5, half: 5.5, halfX: 45, bridges: [[-21, 5], [-10.5, 5], [0, 6.5], [10.5, 5], [21, 5]] },
+    trees: [
+      [-9, -447.5, 3.2], [9, -447.5, 3.2], [-36, -451, 3.2], [37, -449, 3.2], [-25.5, -459, 3.2], [25.5, -459, 3.2], [-38, -457, 3.2],
+      [-24, -474, 3.2], [24, -474, 3.2], [-38, -486, 3.2], [38, -484, 3.2], [-12, -497.5, 3.2], [12, -497.5, 3.2], [-38, -500, 3.2],
+      [9, -505, 3.2], [-8, -505, 3.2], [-23, -503, 3.2], [37, -492, 3.2],
+      [-14, -446.5, 2.2], [14, -446.5, 2.2], [-31, -456.5, 2.2], [31, -456.5, 2.2], [-6, -454.5, 2.2], [6, -454.5, 2.2],
+      [-18.5, -489.5, 2.4], [18.5, -489.5, 2.4], [-35, -497, 2.4],
+      [-38, -492, 2.4], [15, -490.5, 2.4], [36, -459, 2.4], [-36, -466, 2.4],
+      [-36, -456, 2.6], [36, -456, 2.6], [-37, -492, 2.6], [37, -492, 2.6],
+    ],
+    // 可前往的地点（yaw：0 朝北，-π/2 朝东，π/2 朝西，π 朝南）
+    nodes: [
+      { id: 'wumen', name: '午门', x: 0, z: 30, yaw: 0, dy: -7 },
+      { id: 'jinshui', name: '内金水桥', x: 0, z: -40, yaw: 0, dy: -7 },
+      { id: 'taihemen', name: '太和门', x: 0, z: -75, yaw: 0, dy: 12 },
+      { id: 'plaza', name: '太和殿广场', x: 0, z: -140, yaw: 0, dy: -7 },
+      { id: 'hongyi', name: '弘义阁', x: -44, z: -140.5, yaw: Math.PI / 2, dy: -6 },
+      { id: 'tiren', name: '体仁阁', x: 44, z: -140.5, yaw: -Math.PI / 2, dy: 12 },
+      { id: 'taihe', name: '太和殿', x: 0, z: -186, yaw: 0, dy: -7 },
+      { id: 'riguang', name: '日晷', x: 33, z: -187, yaw: -0.876, dy: 12 },
+      { id: 'jialiang', name: '嘉量', x: -33, z: -187, yaw: 0.876, dy: -6 },
+      { id: 'zhonghe', name: '中和殿', x: 0, z: -226, yaw: 0, dy: 12 },
+      { id: 'baohe', name: '保和殿', x: 0, z: -247, yaw: 0, dy: -7 },
+      { id: 'qqplaza', name: '乾清门广场', x: 0, z: -295, yaw: 0, dy: -7 },
+      { id: 'qianqingmen', name: '乾清门', x: 0, z: -305, yaw: 0, dy: 12 },
+      { id: 'qianqinggong', name: '乾清宫', x: 0, z: -353, yaw: 0, dy: -7 },
+      { id: 'jiaotai', name: '交泰殿', x: 0, z: -388.5, yaw: 0, dy: 12 },
+      { id: 'kunninggong', name: '坤宁宫', x: 0, z: -405.6, yaw: 0, dy: -7 },
+      { id: 'kunningmen', name: '坤宁门', x: 0, z: -436, yaw: 0, dy: 12 },
+      { id: 'garden', name: '御花园', x: 0, z: -447, yaw: 0, dy: -7 },
+      { id: 'qinan', name: '钦安殿', x: 0, z: -463, yaw: 0, dy: 12 },
+      { id: 'wanchun', name: '万春亭', x: 26, z: -447, yaw: Math.PI / 2, dy: -6 },
+      { id: 'fubi', name: '浮碧亭', x: 29, z: -486, yaw: Math.PI / 2, dy: 12 },
+      { id: 'rockery', name: '堆秀山', x: 21, z: -493, yaw: -Math.PI / 2, dy: -6 },
+      { id: 'yanhui', name: '延晖阁', x: -30, z: -497.5, yaw: 0, dy: -6 },
+      { id: 'shunzhen', name: '顺贞门', x: 0, z: -505, yaw: 0, dy: -7 },
+      { id: 'shenwu', name: '神武门', x: 0, z: -516.8, yaw: 0, dy: 12 },
+    ],
+  },
 };
 
 const slab = (x0, x1, z0, z1) => metricUV(box(x1 - x0, 0.08, z1 - z0), 3).translate((x0 + x1) / 2, 0.02, (z0 + z1) / 2);
@@ -167,7 +256,7 @@ function wumen(ctx) {
     beasts: 9,
     wen: 2.2,
     plaque: '午門',
-    plaqueH: 2.6,
+    upperWallH: 1.9,
     lanterns: false,
     sides: { front: ['wall', 'door', 'door', 'door', 'door', 'door', 'door', 'door', 'wall'], back: Array(9).fill('wall'), left: WALLS, right: WALLS },
   });
@@ -242,6 +331,7 @@ function taihemen(ctx) {
     beasts: 9,
     wen: 2.2,
     plaque: '太和門',
+    upperWallH: 2.0,
     lanterns: true,
     lanternEvery: 2,
     backPorch: true,
@@ -284,6 +374,7 @@ function taihePlaza(ctx) {
       beasts: 7,
       wen: 1.7,
       plaque: sx > 0 ? '體仁閣' : '弘義閣',
+      upperWallH: 1.8,
       lanternEvery: 2,
       detail: 1,
       sides: { front: ['window', 'door', 'door', 'door', 'window'], back: Array(5).fill('wall'), left: WALLS, right: WALLS },
@@ -348,10 +439,12 @@ function santai(ctx) {
     beasts: 10,
     wen: 2.8,
     plaque: '太和殿',
-    plaqueH: 3.0,
-    plaqueW: 1.7,
+    upperWallH: 3.0,
     lift: 0.4,
-    sides: { front: Array(11).fill('door'), back: Array(11).fill('door'), left: Array(5).fill('wall'), right: Array(5).fill('wall') },
+    interior: true,
+    throne: 1.0,
+    lanternEvery: 2,
+    sides: { front: axisDoors(11), back: axisDoors(11), left: Array(5).fill('wall'), right: Array(5).fill('wall') },
   });
   buildHall(ctx, {
     id: 'zhonghedian',
@@ -371,8 +464,12 @@ function santai(ctx) {
     finial: 2.3,
     beasts: 9,
     plaque: '中和殿',
-    lanterns: false,
-    sides: { front: ['window', 'door', 'window'], back: ['window', 'door', 'window'], left: ['window', 'door', 'window'], right: ['window', 'door', 'window'] },
+    lanterns: true,
+    lanternEvery: 2,
+    interior: true,
+    innerCols: false,
+    throne: 0.72,
+    sides: { front: ['window', 'dooropen', 'window'], back: ['window', 'dooropen', 'window'], left: ['window', 'door', 'window'], right: ['window', 'door', 'window'] },
   });
   buildHall(ctx, {
     id: 'baohedian',
@@ -395,8 +492,12 @@ function santai(ctx) {
     beasts: 9,
     wen: 2.4,
     plaque: '保和殿',
-    lanterns: false,
-    sides: { front: Array(9).fill('door'), back: Array(9).fill('door'), left: Array(5).fill('wall'), right: Array(5).fill('wall') },
+    upperWallH: 2.2,
+    lanterns: true,
+    lanternEvery: 2,
+    interior: true,
+    throne: 0.85,
+    sides: { front: axisDoors(9), back: axisDoors(9), left: Array(5).fill('wall'), right: Array(5).fill('wall') },
   });
 }
 
@@ -536,8 +637,11 @@ function qianqing(ctx) {
     beasts: 9,
     wen: 2.4,
     plaque: '乾清宮',
+    upperWallH: 2.2,
     lanternEvery: 2,
-    sides: { front: Array(9).fill('door'), back: Array(9).fill('door'), left: Array(5).fill('wall'), right: Array(5).fill('wall') },
+    interior: true,
+    throne: 0.85,
+    sides: { front: axisDoors(9), back: axisDoors(9), left: Array(5).fill('wall'), right: Array(5).fill('wall') },
   });
   buildHall(ctx, {
     id: 'jiaotaidian',
@@ -557,8 +661,12 @@ function qianqing(ctx) {
     finial: 2.1,
     beasts: 9,
     plaque: '交泰殿',
-    lanterns: false,
-    sides: { front: ['window', 'door', 'window'], back: ['window', 'door', 'window'], left: ['window', 'door', 'window'], right: ['window', 'door', 'window'] },
+    lanterns: true,
+    lanternEvery: 2,
+    interior: true,
+    innerCols: false,
+    throne: 0.72,
+    sides: { front: ['window', 'dooropen', 'window'], back: ['window', 'dooropen', 'window'], left: ['window', 'door', 'window'], right: ['window', 'door', 'window'] },
   });
   buildHall(ctx, {
     id: 'kunninggong',
@@ -580,8 +688,12 @@ function qianqing(ctx) {
     beasts: 9,
     wen: 2.3,
     plaque: '坤寧宮',
-    lanterns: false,
-    sides: { front: Array(9).fill('door'), back: Array(9).fill('door'), left: Array(5).fill('wall'), right: Array(5).fill('wall') },
+    upperWallH: 2.1,
+    lanterns: true,
+    lanternEvery: 2,
+    interior: true,
+    throne: 0.85,
+    sides: { front: axisDoors(9), back: axisDoors(9), left: Array(5).fill('wall'), right: Array(5).fill('wall') },
   });
   for (const sx of [-1, 1]) {
     buildCorridor(ctx, {
@@ -642,20 +754,21 @@ function garden(ctx) {
   for (const sx of [-1, 1]) {
     buildWall(ctx, { x0: sx * 42, z0: -440, x1: sx * 42, z1: -514, h: 5.0, t: 0.8, cap: 'roofQing' });
     buildWall(ctx, { x0: sx * 12.6, z0: -514, x1: sx * 42, z1: -514, h: 5.0, t: 0.8, cap: 'roofQing' });
-    // 钦安殿院墙
+    // 钦安殿院墙（北面开承光门）
     buildWall(ctx, { x0: sx * 5.2, z0: -454, x1: sx * 17, z1: -454, h: 4.2, t: 0.6, cap: 'roofQing' });
     buildWall(ctx, { x0: sx * 17, z0: -454, x1: sx * 17, z1: -488, h: 4.2, t: 0.6, cap: 'roofQing' });
+    buildWall(ctx, { x0: sx * 4.8, z0: -488, x1: sx * 17, z1: -488, h: 4.2, t: 0.6, cap: 'roofQing' });
   }
-  buildWall(ctx, { x0: -17, z0: -488, x1: 17, z1: -488, h: 4.2, t: 0.6, cap: 'roofQing' });
   // 钦安殿台基
   buildTier(ctx, {
-    rects: [{ x0: -15, x1: 15, z0: -484, z1: -462 }],
+    rects: [{ x0: -15, x1: 15, z0: -482.6, z1: -462 }],
     y0: 0,
     y1: 1.6,
     stairs: [
       { side: 'front', at: 0, w: 7, yulu: 2.6 },
       { side: 'front', at: -10, w: 3.5 },
       { side: 'front', at: 10, w: 3.5 },
+      { side: 'back', at: 0, w: 5, run: 1.3 },
       { side: 'left', at: -473, w: 3.5 },
       { side: 'right', at: -473, w: 3.5 },
     ],
@@ -742,8 +855,8 @@ function garden(ctx) {
     beasts: 5,
     wen: 1.2,
     plaque: '天一門',
-    plaqueH: 1.7,
-    plaqueW: 1.0,
+    plaqueH: 1.3,
+    plaqueW: 0.8,
     backPorch: true,
     detail: 1,
     sides: { front: gateSide, back: gateSide, left: WALLS, right: WALLS },
@@ -769,8 +882,33 @@ function garden(ctx) {
     finial: 1.9,
     beasts: 9,
     wen: 1.8,
+    plaque: '欽安殿',
+    upperWallH: 1.9,
     lanternEvery: 2,
-    sides: { front: ['window', 'door', 'door', 'door', 'window'], back: Array(5).fill('wall'), left: WALLS, right: WALLS },
+    interior: true,
+    throne: 0.75,
+    sides: { front: ['window', 'door', 'dooropen', 'door', 'window'], back: ['wall', 'wall', 'dooropen', 'wall', 'wall'], left: WALLS, right: WALLS },
+  });
+  buildHall(ctx, {
+    id: 'chengguangmen',
+    x: 0,
+    y: 0,
+    z: -488,
+    baysX: [3.0, 3.6, 3.0],
+    baysZ: [1.4, 2.0, 1.4],
+    colH: 3.8,
+    colR: 0.24,
+    baseH: 0.35,
+    baseOut: 0.5,
+    steps: 'none',
+    roof: 'wudian',
+    roofH: 3.4,
+    overhang: 1.5,
+    beasts: 3,
+    wen: 1.1,
+    backPorch: true,
+    detail: 1,
+    sides: { front: ['wall', 'dooropen', 'wall'], back: ['wall', 'dooropen', 'wall'], left: WALLS, right: WALLS },
   });
   for (const sx of [-1, 1]) {
     const e = sx > 0 ? 'e' : 'w';
@@ -930,6 +1068,7 @@ function shenwu(ctx) {
     beasts: 9,
     wen: 2.0,
     plaque: '神武門',
+    upperWallH: 1.9,
     lanterns: false,
     sides: { front: ['wall', 'door', 'door', 'door', 'wall'], back: Array(5).fill('wall'), left: WALLS, right: WALLS },
   });

@@ -1,7 +1,7 @@
 // 材质库：CC0 PBR 贴图 + 程序化贴图；每套贴图都有程序化备用
 import * as THREE from 'three';
 import { loadSet } from './assets.js';
-import { addPatch, worldPosPatch, weatherPatch, groundPatch, noisePatch, riverPatch, triplanarPatch, ins, weatherUniforms, groundUniforms } from './patch.js';
+import { addPatch, worldPosPatch, weatherPatch, groundPatch, noisePatch, riverPatch, triplanarPatch, alphaCoveragePatch, ins, weatherUniforms, groundUniforms } from './patch.js';
 import * as PT from './proctex.js';
 import { canvasTexture, pixelCanvas, heightToNormalCanvas } from '../core/texgen.js';
 import { fbm2 } from '../core/noise.js';
@@ -176,16 +176,22 @@ export async function createMaterials({ aniso = 8, maxTex = 0 } = {}) {
   regMat('marble2', wx(std(sets.marble2, { color: 0xe2ddd0, roughness: 0.9 })));
   regMat('yulu', wx(std(PT.yuluTextures(), { color: 0xe8e2d4 })));
   regMat('brick', wx(std(sets.brick, { color: 0xcfcac4 })));
+  regMat('brickIn', std(sets.brick, { color: 0xcfcac4 }));
 
   // ---- 墙与木作 ----
   regMat('wallred', wx(std(sets.wallred, { color: 0xe9cfc6 })));
   regMat('wallpeel', wx(std(sets.wallpeel, { color: 0xdcc0b8 })));
   regMat('woodred', wx(std(sets.woodred, { color: 0xc8dcdc, roughness: 0.9, normalScale: 0.6 })));
   regMat('wooddark', wx(std(sets.wooddark, { color: 0xc8c0b8 })));
+  regMat('woodredIn', std(sets.woodred, { color: 0xc8dcdc, roughness: 0.9, normalScale: 0.6 }));
+  regMat('wooddarkIn', std(sets.wooddark, { color: 0xc8c0b8 }));
 
   // ---- 金属 ----
   regMat('bronze', wx(std(sets.bronze, { color: 0xb8ac98, env: 1.0 }), { snow: 0.8 }));
   regMat('gilt', wx(std(sets.bronze, { color: 0xffc86a, roughness: 0.62, env: 1.25 }), { snow: 0.6 }));
+  // 室内宝座、嘉量等用的亮金（不依赖铜锈贴图）
+  regMat('gold', M.flat(0xd9a441, 0.42, 0.6));
+  regMat('goldIn', new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.42, metalness: 0.6 }));
   // 无 UV 的雕塑（铜狮等）用三平面投影材质
   const giltTri = new THREE.MeshStandardMaterial({ color: 0xffc86a, roughness: 0.5, metalness: 1, envMapIntensity: 1.2 });
   const tri = triplanarPatch(sets.bronze.arm, 1.5, 1);
@@ -225,14 +231,13 @@ export async function createMaterials({ aniso = 8, maxTex = 0 } = {}) {
   regMat('gable', M.flat(0x7a3327, 0.8));
   regMat('dougong', wx(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62 })));
   regMat('paper', new THREE.MeshStandardMaterial({ color: 0xb9ae94, roughness: 0.95, emissive: 0xffa050, emissiveIntensity: 0 }));
-  const cardMat = (tex) =>
-    wx(
-      new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75 })
-    );
+  // 远景隔扇贴图本身不透明，不需要 alpha 测试（部分驱动上 alphaToCoverage 会把不透明区域整片丢掉）
+  const cardMat = (tex) => wx(new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.75 }));
   regMat('leafCardMat', cardMat(leafCardTexture(0.95, 2.6, 'door')));
   regMat('winCardMat', cardMat(leafCardTexture(0.95, 1.8, 'window')));
   regMat('lanternFrame', M.flat(0x3a2418, 0.55));
   regMat('tassel', M.flat(0x8a2a22, 0.85));
+  regMat('tasselIn', new THREE.MeshStandardMaterial({ color: 0x8a2a22, roughness: 0.85, metalness: 0 }));
   regMat(
     'lanternSilk',
     new THREE.MeshStandardMaterial({ color: 0xe6d6ac, roughness: 0.85, emissive: 0xffb050, emissiveIntensity: 0, side: THREE.DoubleSide })
@@ -243,6 +248,7 @@ export async function createMaterials({ aniso = 8, maxTex = 0 } = {}) {
     const m = new THREE.MeshStandardMaterial({ map: tex, color, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.82, metalness: 0 });
     addPatch(m, 'wpos', worldPosPatch);
     addPatch(m, 'noise', noisePatch);
+    addPatch(m, 'a2c', alphaCoveragePatch);
     const w = weatherPatch({ snow: 0.9, wet: 0.3 });
     addPatch(m, w.name, w.fn);
     // 叶片法线统一朝外，不随正反面翻转

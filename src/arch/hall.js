@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildRoof } from './roof.js';
 import { makePlaque } from './kit.js';
-import { box, merge, mat4, metricUV, rectMoulding, planeXZ, stairs } from '../core/geo.js';
+import { box, merge, mat4, metricUV, rectMoulding, planeXZ, stairs, xf } from '../core/geo.js';
 
 const cum = (arr) => {
   const out = [0];
@@ -105,7 +105,7 @@ function winVariant(h) {
   return h < 1.85 ? 'win16' : 'win20';
 }
 
-// 一扇隔扇（门扇或槛窗）。Mb：间内局部矩阵；lx：扇中心；open：开启（绕门轴向内转）
+// 一扇隔扇（门扇或槛窗）。Mb：间内局部矩阵；lx：扇中心（开启时为门轴位置）；open：开启（绕门轴向内转）
 function leaf(ctx, Mb, key, lx, y, lw, h, open, cardMat) {
   const info = LEAF[key];
   const sx = lw / LEAF_W;
@@ -115,16 +115,54 @@ function leaf(ctx, Mb, key, lx, y, lw, h, open, cardMat) {
     M = Mb.clone().multiply(mat4(lx, y, 0, 0, 0, 0, sx, sy, 1));
   } else {
     const left = lx < 0;
-    const hinge = left ? lx - lw / 2 : lx + lw / 2;
     M = Mb.clone()
-      .multiply(mat4(hinge, y, 0, 0, left ? Math.PI / 2 : -Math.PI / 2, 0))
+      .multiply(mat4(lx, y, 0, 0, left ? Math.PI / 2 : -Math.PI / 2, 0))
       .multiply(mat4(left ? lw / 2 : -lw / 2, 0, 0));
     M.scale(new THREE.Vector3(sx, sy, 1));
   }
   ctx.instPair(key, 'woodred', 'leafCard', cardMat, M, 40);
-  // 窗纸
-  const P = M.clone().multiply(mat4(0, (info.y0 + info.y1) / 2, -0.022, 0, 0, 0, LEAF_IW, info.y1 - info.y0, 1));
-  ctx.inst('leafPaper', 'paper', P);
+  // 窗纸：正反两面各一层，贴在棂条背面
+  const ym = (info.y0 + info.y1) / 2;
+  const hh = info.y1 - info.y0;
+  ctx.inst('leafPaper', 'paper', M.clone().multiply(mat4(0, ym, -0.022, 0, 0, 0, LEAF_IW, hh, 1)));
+  ctx.inst('leafPaper', 'paper', M.clone().multiply(mat4(0, ym, -0.022, 0, Math.PI, 0, LEAF_IW, hh, 1)));
+}
+
+// 宝座：须弥座 + 座椅 + 五扇屏风（面朝 +Z）
+function throne(ctx, x, y, z, s = 1, yLo = -1e9) {
+  const hw = 1.8 * s;
+  const hd = 1.15 * s;
+  const ph = 0.5 * s;
+  const rim = 0.042 * s;
+  const base = rectMoulding(hw, hd, xumizuoProfile(ph, 0.07 * s), 2);
+  base.translate(x, y, z);
+  ctx.geo(base, 'woodredIn');
+  ctx.geo(planeXZ((hw + rim) * 2, (hd + rim) * 2, 2, y + ph).translate(x, 0, z), 'woodredIn');
+  ctx.geo(planeXZ(hw * 2 - 0.3 * s, hd * 2 - 0.3 * s, 2, y + ph + 0.012).translate(x, 0, z), 'tasselIn'); // 座毯
+  const y0 = y + ph;
+  const g = [];
+  const d = []; // 深色漆板
+  g.push(xf(box(1.5 * s, 0.16 * s, 1.0 * s), x, y0 + 0.08 * s, z + 0.15 * s));
+  g.push(xf(box(1.3 * s, 0.4 * s, 0.85 * s), x, y0 + 0.36 * s, z + 0.15 * s));
+  g.push(xf(box(1.3 * s, 1.25 * s, 0.12 * s), x, y0 + 1.185 * s, z - 0.3 * s));
+  g.push(xf(box(1.56 * s, 0.16 * s, 0.18 * s), x, y0 + 1.86 * s, z - 0.3 * s));
+  d.push(xf(box(0.98 * s, 0.86 * s, 0.15 * s), x, y0 + 1.15 * s, z - 0.3 * s));
+  for (const sx of [-1, 1]) {
+    g.push(xf(box(0.12 * s, 0.5 * s, 0.85 * s), x + sx * 0.65 * s, y0 + 0.81 * s, z + 0.15 * s));
+    g.push(xf(box(0.16 * s, 0.16 * s, 0.16 * s), x + sx * 0.65 * s, y0 + 1.1 * s, z + 0.55 * s));
+  }
+  g.push(xf(box(0.9 * s, 0.14 * s, 0.45 * s), x, y0 + 0.07 * s, z + 0.85 * s)); // 脚踏
+  // 五扇屏风：金边深色板心
+  for (let i = -2; i <= 2; i++) {
+    const px = x + i * 0.72 * s;
+    const pz = z - 0.72 * s + Math.abs(i) * 0.09 * s;
+    g.push(xf(box(0.74 * s, 2.06 * s, 0.05 * s), px, y0 + 1.03 * s, pz));
+    d.push(xf(box(0.58 * s, 1.78 * s, 0.075 * s), px, y0 + 1.0 * s, pz));
+  }
+  ctx.geo(merge(g), 'goldIn');
+  ctx.geo(merge(d), 'wooddarkIn');
+  ctx.geo(xf(box(1.08 * s, 0.08 * s, 0.68 * s), x, y0 + 0.6 * s, z + 0.17 * s), 'tasselIn'); // 座垫
+  ctx.box(x - hw, z - hd, x + hw, z + hd, 1e9, yLo);
 }
 
 /*
@@ -174,8 +212,8 @@ export function buildHall(ctx, s) {
   const yLo = s.y - 0.6;
   const yB0 = s.y;
 
-  const wc = ctx.wp(0, 0);
-  ctx.begin(s.id, [wc[0], s.y + colTop, wc[1]], s.x, s.y, s.z, s.rot || 0);
+  // 区块中心必须取本殿自身的位置：LOD 距离是按区块中心判定的
+  ctx.begin(s.id, [s.x, s.y + colTop, s.z], s.x, s.y, s.z, s.rot || 0);
 
   // ---- 殿座 ----
   if (baseH > 0) {
@@ -220,6 +258,15 @@ export function buildHall(ctx, s) {
     if (porch) colAt(xs[i], zf);
     if (s.backPorch) colAt(xs[i], zb);
   }
+  // 室内柱网（殿内可穿行时；小方殿不设金柱，留出宝座周围的空间）
+  const innerRows = [];
+  if (s.interior && s.innerCols !== false) {
+    for (let j = 1; j < nz; j++) {
+      if (Math.abs(zs[j] - zf) < 0.01 || Math.abs(zs[j] - zb) < 0.01) continue;
+      innerRows.push(zs[j]);
+      for (let i = 1; i < nx; i++) colAt(xs[i], zs[j]);
+    }
+  }
 
   // ---- 额枋 ----
   const beamY = colTop - beamH / 2;
@@ -230,6 +277,7 @@ export function buildHall(ctx, s) {
   if (s.backPorch) beamLine(ctx, line(zb), beamY, beamH);
   beamLine(ctx, zs.map((z) => [xl, z]), beamY, beamH);
   beamLine(ctx, zs.map((z) => [xr, z]), beamY, beamH);
+  for (const z of innerRows) beamLine(ctx, line(z), beamY, beamH);
 
   // ---- 斗拱与屋面 ----
   const yB = colTop + 0.12;
@@ -248,10 +296,10 @@ export function buildHall(ctx, s) {
     beastSize: s.beastSize,
     lodDist: s.lodDist,
   };
-  let plaqueY;
-  let plaqueZ;
   let upperHw = W / 2;
   let upperHd = D / 2;
+  let bandLo = 0; // 重檐：腰檐顶面高度；单檐：额枋上皮
+  let bandHi = 0; // 重檐：上檐斗拱底；单檐：额枋上皮
   if (s.double) {
     const inset = s.inset ?? 3.2;
     const R = ov + inset;
@@ -288,14 +336,13 @@ export function buildHall(ctx, s) {
     const dpU = ovU - 0.8;
     const yEu = yBu + bracketH + 0.37 - (s.roofH / BU) * 0.62 * dpU;
     buildRoof(ctx, { ...common, A: upperHw + ovU, B: BU, yE: yEu, type: s.roof, H: s.roofH, overhang: ovU, purlinD: dpU, endRun: s.endRun, topRun: s.topRun });
-    plaqueY = ySk + wallH * 0.55;
-    plaqueZ = upperHd + 0.75;
+    bandLo = ySk;
+    bandHi = yBu;
   } else {
     const B = D / 2 + ov;
     const yE = yB + bracketH + 0.37 - (s.roofH / B) * 0.62 * dp;
     buildRoof(ctx, { ...common, A: W / 2 + ov, B, yE, type: s.roof, H: s.roofH, overhang: ov, purlinD: dp, endRun: s.endRun, topRun: s.topRun });
-    plaqueY = colTop - beamH - 1.0;
-    plaqueZ = zs[nz] + 0.5;
+    bandLo = bandHi = colTop;
   }
 
   // ---- 隔扇、槛窗、墙 ----
@@ -356,7 +403,7 @@ export function buildHall(ctx, s) {
         const n = Math.max(2, Math.round(cw / 0.98));
         const lw = cw / n;
         for (let k = 0; k < n; k++) {
-          // 开启的门扇全部叠到门框两侧
+          // 开启的门扇全部叠到门框两侧（lx 为门轴位置）
           const lx = isOpen ? (k < n / 2 ? -cw / 2 + 0.12 + k * 0.13 : cw / 2 - 0.12 - (n - 1 - k) * 0.13) : -cw / 2 + lw * (k + 0.5);
           leaf(ctx, Mb, key, lx, baseH + th, lw, lh, isOpen, 'leafCardMat');
         }
@@ -398,37 +445,80 @@ export function buildHall(ctx, s) {
 
   // ---- 天花（廊下与室内顶面） ----
   const ceil = planeXZ(W, D, 2, 0);
-  ceil.scale(1, -1, 1);
+  ceil.rotateX(Math.PI);
   ceil.computeVertexNormals();
   ceil.translate(0, top + 0.02, 0);
   ctx.geo(ceil, 'soffit');
 
+  // ---- 室内地面与宝座 ----
+  if (s.interior) {
+    const zi = (zf + zb) / 2;
+    ctx.geo(planeXZ(W - 0.1, zf - zb - 0.1, 1.6, baseH + 0.012).translate(0, 0, zi), 'brickIn');
+    if (s.throne) throne(ctx, 0, baseH, zi, s.throne, yLo);
+  }
+
   // ---- 匾额 ----
+  // 斗匾：上沿贴着额枋（上檐斗拱之下），整体略向前倾；背面用两根铜钩挂在额枋上
   if (s.plaque) {
-    const ph = s.plaqueH || 2.4;
-    const pw = s.plaqueW || 1.4;
+    const tilt = 0.1;
+    let ph;
+    let py;
+    let pz;
+    if (s.double) {
+      const lo = bandLo + 0.14; // 腰檐顶面之上
+      ph = Math.min(s.plaqueH || 2.6, bandHi - 0.06 - lo);
+      py = lo + ph / 2;
+      pz = upperHd + 0.15 + 0.13 + 0.03 + Math.sin(tilt) * (ph / 2);
+    } else {
+      ph = s.plaqueH || Math.max(1.5, Math.min(2.6, colH * 0.42));
+      py = colTop - 0.04 - ph / 2;
+      pz = zs[nz] + 0.15 + 0.13 + 0.03 + Math.sin(tilt) * (ph / 2);
+    }
+    const pw = s.plaqueW || ph * 0.62;
     const p = makePlaque(s.plaque, pw, ph);
     p.children[0].material = ctx.reg.mat('gilt');
-    const py = s.double ? plaqueY + 0.5 : plaqueY;
-    ctx.object(p, mat4(0, py, plaqueZ, 0.2, 0, 0));
+    const Mp = mat4(0, py, pz, tilt, 0, 0);
+    ctx.object(p, Mp);
+    const hl = Math.sin(tilt) * (ph - 0.12) + 0.08;
+    for (const sx of [-1, 1]) {
+      const hook = box(0.05, 0.05, hl);
+      hook.translate(sx * pw * 0.3, ph / 2 - 0.12, -0.13 - hl / 2 + 0.02);
+      hook.applyMatrix4(Mp);
+      ctx.geo(hook, 'gilt');
+    }
   }
 
   // ---- 宫灯 ----
   if (s.lanterns !== false) {
     const sc = s.lanternScale || 1.25;
-    const hangY = colTop - beamH - 0.05;
-    const zsL = porch && zs[1] - zs[0] > 2.4 ? [zs[0], (zs[0] + zf) / 2] : [zs[0]];
-    for (const zl of zsL) {
+    const mid = Math.floor(nx / 2);
+    const hang = (lx, y, zl) => {
+      const M = ctx.M.clone().multiply(mat4(lx, y, zl));
+      const e = M.elements;
+      app.lanterns.push({ x: e[12], y: e[13] - 0.5 * sc, z: e[14], s: sc });
+      const L = mat4(lx, y, zl, 0, 0, 0, sc, sc, sc);
+      ctx.inst('lanternFrame', 'lanternFrame', L);
+      ctx.inst('lanternSilk', 'lanternSilk', L);
+      ctx.inst('lanternTassel', 'tassel', L);
+    };
+    // 檐下：挂在檐柱间的额枋下皮；悬匾的明间让开
+    const rows = [];
+    if (porch) rows.push(zs[nz]);
+    if (s.backPorch) rows.push(zs[0]);
+    if (!rows.length) rows.push(zs[nz]);
+    for (const zl of rows) {
       for (let i = 0; i < nx; i++) {
         if (s.lanternEvery && i % s.lanternEvery !== 0) continue;
-        const lx = (xs[i] + xs[i + 1]) / 2;
-        const M = ctx.M.clone().multiply(mat4(lx, hangY, zl));
-        const e = M.elements;
-        app.lanterns.push({ x: e[12], y: e[13] - 0.5 * sc, z: e[14], s: sc });
-        const L = mat4(lx, hangY, zl, 0, 0, 0, sc, sc, sc);
-        ctx.inst('lanternFrame', 'lanternFrame', L);
-        ctx.inst('lanternSilk', 'lanternSilk', L);
-        ctx.inst('lanternTassel', 'tassel', L);
+        if (s.plaque && zl === zs[nz] && i === mid) continue;
+        hang((xs[i] + xs[i + 1]) / 2, colTop - beamH, zl);
+      }
+    }
+    // 殿内：挂在天花下
+    if (s.interior) {
+      const zi = (zf + zb) / 2;
+      for (let i = 0; i < nx; i++) {
+        if (s.lanternEvery && i % s.lanternEvery !== 0) continue;
+        hang((xs[i] + xs[i + 1]) / 2, top + 0.02, zi);
       }
     }
   }

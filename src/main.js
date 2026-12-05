@@ -197,6 +197,31 @@ class App {
     this.resume();
   }
 
+  // ---------- 舆图与传送 ----------
+  openMap() {
+    if (this.state !== 'playing') return;
+    this.setState('map');
+    this.input.unlock();
+    this.audio.suspend();
+  }
+
+  closeMap() {
+    if (this.state !== 'map') return;
+    this.setState('playing');
+    this.audio.resume();
+    if (!this.touchMode) this.input.lock();
+  }
+
+  teleport(node) {
+    if (this.state !== 'map' && this.state !== 'playing') return;
+    this.player.reset(node.x, node.z, node.yaw || 0);
+    this.place = null;
+    this.ui.fadeIn();
+    this.setState('playing');
+    this.audio.resume();
+    if (!this.touchMode) this.input.lock();
+  }
+
   interact() {
     const f = this.relics.focus;
     if (this.state === 'playing' && f) this.openInspect(f);
@@ -445,6 +470,7 @@ class App {
 
 const app = new App();
 app.THREE = THREE;
+app.WORLD = WORLD;
 window.__game = app;
 app
   .init()

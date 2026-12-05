@@ -1,5 +1,13 @@
-// 界面：标题页、行进中的提示、设置面板、文物卡片、结束页
+// 界面：标题页、行进中的提示、设置面板、舆图、文物卡片、结束页
+import { WORLD } from '../world/layout.js';
+
 const SHICHEN = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}) => {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+};
 
 export function timeLabel(h) {
   const hh = ((h % 24) + 24) % 24;
@@ -26,6 +34,7 @@ export class UI {
       stick: $('stick'),
       lockHint: $('lock-hint'),
       btnPause: $('btn-pause'),
+      map: $('map'),
     };
     this.pTime = $('p-time');
     this.pTimeLabel = $('p-time-label');
@@ -48,7 +57,10 @@ export class UI {
     $('e-continue').onclick = () => app.continueAfterEnd();
     $('e-restart').onclick = () => location.reload();
     $('c-close').onclick = () => app.closeInspect();
+    $('btn-map').onclick = () => app.openMap();
+    $('map-close').onclick = () => app.closeMap();
     this.el.prompt.onclick = () => app.interact();
+    this.buildMap();
 
     this.pTime.addEventListener('input', () => {
       app.setHour(parseFloat(this.pTime.value));
@@ -84,8 +96,8 @@ export class UI {
     });
 
     $('t-hint').textContent = app.touchMode
-      ? '左半屏按住拖动：行走 · 右半屏拖动：转向 · 走到光晕处点击提示查看'
-      : '点击画面锁定视角 · WASD / 方向键行走 · Shift 略快 · E 或点击查看文物 · Esc 暂停';
+      ? '左半屏按住拖动：行走 · 右半屏拖动：转向 · 右上角「舆图」可直接前往各处 · 走到光晕处点击提示查看'
+      : '点击画面锁定视角 · WASD / 方向键行走 · Shift 略快 · M 打开舆图可直接前往各处 · E 或点击查看文物 · Esc 暂停';
     if (app.touchMode) this.el.btnPause.classList.remove('hidden');
   }
 
@@ -96,7 +108,69 @@ export class UI {
     e.panel.classList.toggle('hidden', s !== 'paused');
     e.ending.classList.toggle('hidden', s !== 'ending');
     e.inspect.classList.toggle('hidden', s !== 'inspect');
+    e.map.classList.toggle('hidden', s !== 'map');
     if (s === 'paused') this.refreshPanel();
+    if (s === 'map') this.showMap();
+  }
+
+  // 按布局数据画出中轴线平面图（北在右：X = -z，Y = x）
+  buildMap() {
+    const svg = document.getElementById('map-svg');
+    const M = WORLD.map;
+    const [vx, vy, vw, vh] = M.vb;
+    svg.setAttribute('viewBox', `${vx} ${vy} ${vw} ${vh}`);
+    svg.appendChild(svgEl('rect', { x: vx, y: vy, width: vw, height: vh, class: 'm-bg' }));
+    for (const [kind, x0, x1, z0, z1] of M.shapes) {
+      svg.appendChild(svgEl('rect', { x: -z1, y: x0, width: z1 - z0, height: x1 - x0, class: 'm-' + kind }));
+    }
+    // 内金水河与五座桥
+    const R = M.river;
+    const rz = (x) => R.z + R.curve * (x / R.halfX) ** 2;
+    const N = 24;
+    let d = '';
+    for (let i = 0; i <= N; i++) {
+      const x = -R.halfX + (2 * R.halfX * i) / N;
+      d += `${i ? 'L' : 'M'}${(-(rz(x) + R.half)).toFixed(1)},${x.toFixed(1)}`;
+    }
+    for (let i = N; i >= 0; i--) {
+      const x = -R.halfX + (2 * R.halfX * i) / N;
+      d += `L${(-(rz(x) - R.half)).toFixed(1)},${x.toFixed(1)}`;
+    }
+    svg.appendChild(svgEl('path', { d: d + 'Z', class: 'm-water' }));
+    for (const [bx, bw] of R.bridges) {
+      const zc = rz(bx);
+      svg.appendChild(svgEl('rect', { x: -(zc + 8), y: bx - bw / 2, width: 16, height: bw, class: 'm-bridge' }));
+    }
+    for (const [x, z, r] of M.trees) svg.appendChild(svgEl('circle', { cx: -z, cy: x, r, class: 'm-tree' }));
+    svg.appendChild(svgEl('line', { x1: -48, y1: 0, x2: 540, y2: 0, class: 'm-axis' }));
+    for (const n of M.nodes) {
+      const g = svgEl('g', { class: 'm-node' });
+      g.appendChild(svgEl('circle', { cx: -n.z, cy: n.x, r: 6.5, class: 'm-hit' }));
+      g.appendChild(svgEl('circle', { cx: -n.z, cy: n.x, r: 2.3, class: 'm-dot' }));
+      const t = svgEl('text', { x: -n.z, y: n.x + (n.dy ?? -6), class: 'm-label' });
+      t.textContent = n.name;
+      g.appendChild(t);
+      g.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.app.teleport(n);
+      });
+      svg.appendChild(g);
+    }
+    this.mapMe = svgEl('path', { class: 'm-me', d: 'M0,-4.4 L3.1,3.3 L0,1.5 L-3.1,3.3 Z' });
+    svg.appendChild(this.mapMe);
+    const list = document.getElementById('map-list');
+    for (const n of M.nodes) {
+      const b = document.createElement('button');
+      b.textContent = n.name;
+      b.onclick = () => this.app.teleport(n);
+      list.appendChild(b);
+    }
+  }
+
+  showMap() {
+    const p = this.app.player;
+    const deg = 90 - (p.yaw * 180) / Math.PI;
+    this.mapMe.setAttribute('transform', `translate(${(-p.pos.z).toFixed(1)},${p.pos.x.toFixed(1)}) rotate(${deg.toFixed(1)})`);
   }
 
   fadeIn() {

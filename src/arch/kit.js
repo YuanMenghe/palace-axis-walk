@@ -248,6 +248,9 @@ export function leafCardTexture(w, h, kind) {
   const X = (x) => (x + w / 2) * 100 * S;
   const Yc = (y) => (h - y) * 100 * S;
   const { parts, iw, y0, y1 } = leafParts(w, h, kind);
+  // 先铺窗纸，再画棂条与边框（否则窗纸会把棂条盖住）
+  ctx.fillStyle = 'rgb(206,196,172)';
+  ctx.fillRect(X(-iw / 2), Yc(y1), iw * 100 * S, (y1 - y0) * 100 * S);
   for (const [cx, cy, bw, bh, rz, t] of parts) {
     ctx.save();
     ctx.translate(X(cx), Yc(cy));
@@ -257,8 +260,6 @@ export function leafCardTexture(w, h, kind) {
     ctx.fillRect((-bw / 2) * 100 * S, (-bh / 2) * 100 * S, bw * 100 * S, bh * 100 * S);
     ctx.restore();
   }
-  ctx.fillStyle = 'rgb(206,196,172)';
-  ctx.fillRect(X(-iw / 2), Yc(y1), iw * 100 * S, (y1 - y0) * 100 * S);
   return alphaTexture(c, { aniso: 8 });
 }
 
