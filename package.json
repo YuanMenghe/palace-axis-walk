@@ -1,0 +1,22 @@
+{
+  "name": "palace-axis-walk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "御道 · 紫禁城中轴慢行 — 浏览器 3D 第一人称游览游戏",
+  "scripts": {
+    "assets": "node tools/fetch-assets.mjs",
+    "models": "node tools/gen-models.mjs",
+    "build": "node build.mjs",
+    "shot": "node tools/shot.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.3",
+    "playwright-core": "^1.65.2",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6"
+  }
+}

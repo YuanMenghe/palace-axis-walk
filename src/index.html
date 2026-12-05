@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>御道 · 紫禁城中轴慢行</title>
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="ui">
+  <div id="hud" class="hidden">
+    <div id="place"><div class="p-name"></div><div class="p-sub"></div></div>
+    <div id="topright">
+      <span id="relic-count">寻访 0 / 7</span>
+      <button id="btn-pause" class="icon-btn hidden" aria-label="暂停">Ⅱ</button>
+      <button id="btn-settings" class="icon-btn" aria-label="设置">⚙</button>
+    </div>
+    <div id="prompt" class="hidden"><span class="key">E</span><span class="txt"></span></div>
+    <div id="progress"><i></i><b class="l">午门</b><b class="r">神武门</b></div>
+    <div id="stick" class="hidden"><i></i></div>
+    <div id="lock-hint" class="hidden">点击画面继续</div>
+  </div>
+
+  <div id="title" class="screen hidden">
+    <div class="t-wrap">
+      <div class="t-title">御道</div>
+      <div class="t-sub">紫禁城 · 中轴慢行</div>
+      <div class="t-desc">自午门入，至神武门出。<br>昼夜流转，四季更迭，慢慢走，细细看。</div>
+      <button id="btn-start">开始游览</button>
+      <div class="t-hint" id="t-hint"></div>
+    </div>
+  </div>
+
+  <div id="panel" class="screen hidden">
+    <div class="box">
+      <div class="box-title">暂歇</div>
+      <div class="row"><label>时辰</label><input id="p-time" type="range" min="0" max="24" step="0.05"><span id="p-time-label" class="val"></span></div>
+      <div class="row"><label>自动流转</label><input id="p-time-auto" type="checkbox" checked></div>
+      <div class="row"><label>季节</label><div class="seg" id="p-season"><button data-s="0">春</button><button data-s="1">夏</button><button data-s="2">秋</button><button data-s="3">冬</button></div></div>
+      <div class="row"><label>自动更迭</label><input id="p-season-auto" type="checkbox" checked></div>
+      <div class="row"><label>画质</label><div class="seg" id="p-quality"><button data-q="auto">自动</button><button data-q="high">高</button><button data-q="medium">中</button><button data-q="low">低</button></div></div>
+      <div class="row"><label>音量</label><input id="p-volume" type="range" min="0" max="1" step="0.02"><input id="p-mute" type="checkbox" title="静音"></div>
+      <div class="row"><label>视角灵敏度</label><input id="p-sens" type="range" min="0.4" max="2" step="0.05"></div>
+      <div class="row"><label>反转上下</label><input id="p-invert" type="checkbox"></div>
+      <div class="row btns">
+        <button id="p-resume" class="primary">继续游览</button>
+        <button id="p-restart">回到午门</button>
+      </div>
+      <div class="note" id="p-note"></div>
+    </div>
+  </div>
+
+  <div id="ending" class="screen hidden">
+    <div class="box">
+      <div class="box-title">中轴线行尽</div>
+      <div class="e-text" id="e-text"></div>
+      <div class="e-stats" id="e-stats"></div>
+      <div class="row btns">
+        <button id="e-continue" class="primary">继续漫步</button>
+        <button id="e-restart">重新开始</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="inspect" class="hidden">
+    <canvas id="inspect-canvas"></canvas>
+    <div id="card">
+      <div class="c-name" id="c-name"></div>
+      <div class="c-meta" id="c-meta"></div>
+      <div class="c-facts" id="c-facts"></div>
+      <div class="c-story" id="c-story"></div>
+      <div class="c-hint" id="c-hint">拖动旋转 · 滚轮或双指缩放</div>
+      <button id="c-close">收起</button>
+    </div>
+  </div>
+
+  <div id="fade"></div>
+</div>
+
+<div id="loading">
+  <div class="ld-title">御道</div>
+  <div class="ld-sub">紫禁城 · 中轴慢行</div>
+  <div class="ld-bar"><i id="ld-fill"></i></div>
+  <div class="ld-text" id="ld-text">正在备料……</div>
+</div>
+<!--__SCRIPTS__-->
+</body>
+</html>

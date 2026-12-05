@@ -1,0 +1,6 @@
+node_modules/
+dist/
+tools/_*.mjs
+.DS_Store
+Thumbs.db
+*.log
