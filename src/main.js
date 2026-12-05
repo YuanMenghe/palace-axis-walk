@@ -428,6 +428,8 @@ class App {
 
   async shot(s) {
     this.paused = true;
+    this.input.unlock();
+    this.ui.setLockHint(false);
     this.setState('debug');
     const ld = document.getElementById('loading');
     if (ld) ld.style.display = 'none';

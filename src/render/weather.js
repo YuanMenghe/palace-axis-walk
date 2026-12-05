@@ -1,6 +1,7 @@
 // 四季与天气：落花、微雨、落叶、飞雪、浮尘；积雪与湿润；树叶随季节变色
 import * as THREE from 'three';
 import { weatherUniforms } from './patch.js';
+import { roofUniforms, ROOFMAP } from '../world/roofmap.js';
 
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
 
@@ -17,6 +18,10 @@ uniform float uScale;
 uniform float uGround;
 uniform float uOpacity;
 uniform float uFog;
+uniform float uRoofOn;
+uniform sampler2D uRoofMap;
+uniform vec2 uRoofO;
+uniform vec2 uRoofS;
 varying float vAlpha;
 varying float vRot;
 varying float vTone;
@@ -35,7 +40,10 @@ void main() {
 	gl_PointSize = clamp( uSize * ( 0.7 + 0.6 * aSeed.z ) * uScale / d, 1.0, 96.0 );
 	vec3 e = abs( rel ) / ( uBox * 0.5 );
 	float edge = 1.0 - smoothstep( 0.8, 1.0, max( e.x, max( e.y, e.z ) ) );
-	vAlpha = uOpacity * edge * smoothstep( 0.25, 1.2, d ) * step( uGround - 0.05, w.y );
+	// 屋檐之下不落雨雪（浮尘不受影响）
+	float roofH = texture2D( uRoofMap, ( w.xz - uRoofO ) * uRoofS ).r * ${ROOFMAP.max.toFixed(2)};
+	float open = mix( 1.0, step( roofH, w.y ), uRoofOn );
+	vAlpha = uOpacity * edge * smoothstep( 0.25, 1.2, d ) * step( uGround - 0.05, w.y ) * open;
 	vRot = uTime * ( 1.0 + 2.0 * aSeed.x ) + aSeed.y * 6.283;
 	vTone = aSeed.w;
 	vFog = 1.0 - exp( - uFog * uFog * d * d );
@@ -109,6 +117,10 @@ function particles(count, kind, o) {
       uOpacity: { value: 0 },
       uGround: { value: 0 },
       uFog: { value: 0.002 },
+      uRoofOn: { value: kind === 4 ? 0 : 1 },
+      uRoofMap: roofUniforms.uRoofMap,
+      uRoofO: roofUniforms.uRoofO,
+      uRoofS: roofUniforms.uRoofS,
     },
     vertexShader: VERT,
     fragmentShader: FRAG,

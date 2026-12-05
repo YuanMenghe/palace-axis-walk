@@ -1,5 +1,6 @@
 // 材质着色器补丁：世界坐标、天气（积雪/湿润）、地面（世界 UV、裂纹、磨损）
 import * as THREE from 'three';
+import { roofUniforms, ROOFMAP } from '../world/roofmap.js';
 
 export const weatherUniforms = {
   uSnow: { value: 0 },
@@ -64,10 +65,13 @@ export function weatherPatch({ snow = 1, wet = 1 } = {}) {
     shader.uniforms.uSnow = weatherUniforms.uSnow;
     shader.uniforms.uWet = weatherUniforms.uWet;
     shader.uniforms.uNoiseTex = weatherUniforms.uNoiseTex;
+    shader.uniforms.uRoofMap = roofUniforms.uRoofMap;
+    shader.uniforms.uRoofO = roofUniforms.uRoofO;
+    shader.uniforms.uRoofS = roofUniforms.uRoofS;
     shader.fragmentShader = ins(
       shader.fragmentShader,
       '#include <common>',
-      'uniform float uSnow;\nuniform float uWet;'
+      'uniform float uSnow;\nuniform float uWet;\nuniform sampler2D uRoofMap;\nuniform vec2 uRoofO;\nuniform vec2 uRoofS;'
     );
     shader.fragmentShader = ins(
       shader.fragmentShader,
@@ -78,8 +82,11 @@ export function weatherPatch({ snow = 1, wet = 1 } = {}) {
 	float wzA = texture2D( uNoiseTex, vWPos.xz * 0.09 ).r;
 	float wzB = texture2D( uNoiseTex, vWPos.xz * 0.83 + vWPos.y * 0.31 ).g;
 	float wUp = smoothstep( 0.22, 0.72, wN.y );
-	float snowAmt = ${snow.toFixed(2)} * uSnow * wUp * smoothstep( 0.12, 0.62, uSnow * 1.3 + ( wzA - 0.5 ) * 0.75 + ( wzB - 0.5 ) * 0.28 );
-	float wetAmt = ${wet.toFixed(2)} * uWet * mix( 0.4, 1.0, wUp ) * ( 0.72 + 0.28 * wzA );
+	// 屋檐之下（殿内、廊下、券洞内）不积雪、不湿
+	float roofH = texture2D( uRoofMap, ( vWPos.xz - uRoofO ) * uRoofS ).r * ${ROOFMAP.max.toFixed(2)};
+	float under = step( vWPos.y + 0.8, roofH );
+	float snowAmt = ${snow.toFixed(2)} * uSnow * wUp * smoothstep( 0.12, 0.62, uSnow * 1.3 + ( wzA - 0.5 ) * 0.75 + ( wzB - 0.5 ) * 0.28 ) * ( 1.0 - under );
+	float wetAmt = ${wet.toFixed(2)} * uWet * mix( 0.4, 1.0, wUp ) * ( 0.72 + 0.28 * wzA ) * ( 1.0 - under );
 	diffuseColor.rgb *= mix( 1.0, 0.6, wetAmt );
 	roughnessFactor = mix( roughnessFactor, min( roughnessFactor, 0.14 ), wetAmt * 0.85 );
 	diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.86, 0.89, 0.93 ), snowAmt );

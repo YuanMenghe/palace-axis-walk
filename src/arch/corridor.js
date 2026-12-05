@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { box, mat4, metricUV, extrudeAlongX } from '../core/geo.js';
 import { buildRoof } from './roof.js';
+import { addRoof } from '../world/roofmap.js';
 
 /*
   廊庑：沿局部 X 方向延伸，+Z 为开敞面。
@@ -93,6 +94,9 @@ export function buildCorridor(ctx, o) {
     ridgeW: 0.26,
     lodDist: 55,
   });
+  // 登记屋面高度（廊下不落雨雪、不积雪）
+  const rot90 = Math.abs(Math.sin(o.rot || 0)) > 0.5;
+  addRoof({ cx: o.x, cz: o.z, ax: rot90 ? B : hw + 0.45, az: rot90 ? hw + 0.45 : B, yE: o.y + yE, prof: { H, D: B }, mode: rot90 ? 'z' : 'x' });
 
   // 宫灯
   const every = o.lanterns ?? 2;

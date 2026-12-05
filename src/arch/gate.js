@@ -1,6 +1,7 @@
 // 城台（带券洞）、城墙块、檐口与宇墙
 import * as THREE from 'three';
 import { box, mat4, metricUV, planeXZ } from '../core/geo.js';
+import { addRoof } from '../world/roofmap.js';
 
 // 把 ExtrudeGeometry 按组拆成独立几何体（0 = 前后立面，1 = 侧面与券洞内壁）
 function splitExtrude(g) {
@@ -109,6 +110,10 @@ export function buildGateBase(ctx, o) {
   const g = new THREE.ExtrudeGeometry(s, { depth: hd * 2, bevelEnabled: false, curveSegments: 14 });
   g.translate(0, 0, -hd);
   for (const p of splitExtrude(g)) if (p) ctx.geo(metricUV(p, 3), mat);
+
+  // 券洞在城台之内：登记为平顶，洞内不落雨雪
+  const wc = ctx.wp(0, 0);
+  addRoof({ cx: wc[0], cz: wc[1], ax: hw, az: hd, yE: ctx.M.elements[13] + h, prof: { H: 0, D: 1 } });
 
   // 下碱与碰撞
   let cur = -hw;

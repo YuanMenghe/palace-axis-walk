@@ -5,6 +5,8 @@ export class Input {
     this.canvas = canvas;
     this.keys = new Set();
     this.touch = app.touchMode;
+    // 自动化浏览器（Playwright/WebDriver）或显式 ?nolock 下不请求系统级 Pointer Lock，避免后台 Chrome 调用 Win32 ClipCursor 锁住宿主机实体鼠标
+    this.virtualLock = Boolean(navigator.webdriver) || new URLSearchParams(location.search).has('nolock');
     this.locked = false;
     this._unlocking = false;
     this.dragging = false;
@@ -48,15 +50,18 @@ export class Input {
     });
 
     document.addEventListener('pointerlockchange', () => {
-      this.locked = document.pointerLockElement === canvas;
+      const realLocked = document.pointerLockElement === canvas;
       app.ui.setLockHint(false);
-      if (!this.locked) {
+      if (!realLocked) {
         if (this._unlocking) {
           this._unlocking = false;
+          this.locked = this.virtualLock && app.state === 'playing';
           return;
         }
+        this.locked = false;
         if (app.state === 'playing' && !this.touch) app.pause();
       } else {
+        this.locked = true;
         this._unlocking = false;
       }
     });
@@ -147,6 +152,11 @@ export class Input {
   }
 
   lock() {
+    if (this.virtualLock) {
+      this.locked = true;
+      this.app.ui.setLockHint(false);
+      return;
+    }
     try {
       const p = this.canvas.requestPointerLock && this.canvas.requestPointerLock();
       if (p && p.catch) p.catch(() => {});
@@ -159,6 +169,8 @@ export class Input {
     if (document.pointerLockElement) {
       this._unlocking = true;
       document.exitPointerLock();
+    } else if (this.virtualLock && this.locked) {
+      this.locked = false;
     }
   }
 

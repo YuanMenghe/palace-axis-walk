@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildRoof } from './roof.js';
 import { makePlaque } from './kit.js';
 import { box, merge, mat4, metricUV, rectMoulding, planeXZ, stairs, xf } from '../core/geo.js';
+import { addRoof } from '../world/roofmap.js';
 
 const cum = (arr) => {
   const out = [0];
@@ -298,8 +299,10 @@ export function buildHall(ctx, s) {
   };
   let upperHw = W / 2;
   let upperHd = D / 2;
-  let bandLo = 0; // 重檐：腰檐顶面高度；单檐：额枋上皮
-  let bandHi = 0; // 重檐：上檐斗拱底；单檐：额枋上皮
+  // 登记屋面高度（雨雪遮挡、殿内不积雪不湿用）。rot90：殿身转了 90°，长边沿世界 Z
+  const rot90 = Math.abs(Math.sin(s.rot || 0)) > 0.5;
+  const roofRec = (A, B, yE, H, D, extra = {}) =>
+    addRoof({ cx: s.x, cz: s.z, ax: rot90 ? B : A, az: rot90 ? A : B, yE: s.y + yE, prof: { H, D }, ...extra });
   if (s.double) {
     const inset = s.inset ?? 3.2;
     const R = ov + inset;
@@ -336,13 +339,12 @@ export function buildHall(ctx, s) {
     const dpU = ovU - 0.8;
     const yEu = yBu + bracketH + 0.37 - (s.roofH / BU) * 0.62 * dpU;
     buildRoof(ctx, { ...common, A: upperHw + ovU, B: BU, yE: yEu, type: s.roof, H: s.roofH, overhang: ovU, purlinD: dpU, endRun: s.endRun, topRun: s.topRun });
-    bandLo = ySk;
-    bandHi = yBu;
+    roofRec(W / 2 + ov, D / 2 + ov, yEl, Hs, R, { run: R - ovU, yM: s.y + yEu, prof2: { H: s.roofH, D: BU }, cap2: s.roof === 'luding' ? s.topRun : undefined });
   } else {
     const B = D / 2 + ov;
     const yE = yB + bracketH + 0.37 - (s.roofH / B) * 0.62 * dp;
     buildRoof(ctx, { ...common, A: W / 2 + ov, B, yE, type: s.roof, H: s.roofH, overhang: ov, purlinD: dp, endRun: s.endRun, topRun: s.topRun });
-    bandLo = bandHi = colTop;
+    roofRec(W / 2 + ov, B, yE, s.roofH, B, { cap: s.roof === 'luding' ? s.topRun : undefined });
   }
 
   // ---- 隔扇、槛窗、墙 ----
@@ -458,23 +460,13 @@ export function buildHall(ctx, s) {
   }
 
   // ---- 匾额 ----
-  // 斗匾：上沿贴着额枋（上檐斗拱之下），整体略向前倾；背面用两根铜钩挂在额枋上
+  // 统一挂在正面前檐的额枋上（明间正中）：上沿贴着额枋上沿，整体略向前倾；背面用两根铜钩挂在额枋上
   if (s.plaque) {
     const tilt = 0.1;
-    let ph;
-    let py;
-    let pz;
-    if (s.double) {
-      const lo = bandLo + 0.14; // 腰檐顶面之上
-      ph = Math.min(s.plaqueH || 2.6, bandHi - 0.06 - lo);
-      py = lo + ph / 2;
-      pz = upperHd + 0.15 + 0.13 + 0.03 + Math.sin(tilt) * (ph / 2);
-    } else {
-      ph = s.plaqueH || Math.max(1.5, Math.min(2.6, colH * 0.42));
-      py = colTop - 0.04 - ph / 2;
-      pz = zs[nz] + 0.15 + 0.13 + 0.03 + Math.sin(tilt) * (ph / 2);
-    }
+    const ph = s.plaqueH || Math.max(1.5, Math.min(3.0, colH * 0.4));
     const pw = s.plaqueW || ph * 0.62;
+    const py = colTop - 0.04 - ph / 2;
+    const pz = zs[nz] + 0.15 + 0.13 + 0.03 + Math.sin(tilt) * (ph / 2);
     const p = makePlaque(s.plaque, pw, ph);
     p.children[0].material = ctx.reg.mat('gilt');
     const Mp = mat4(0, py, pz, tilt, 0, 0);

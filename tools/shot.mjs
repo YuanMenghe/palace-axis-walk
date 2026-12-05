@@ -43,11 +43,31 @@ const browser = await chromium.launch({
   headless: true,
   args: chromeArgs,
 });
+let closing = false;
+const closeBrowser = async () => {
+  if (closing) return;
+  closing = true;
+  await browser.close().catch(() => {});
+};
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.once(sig, () => {
+    closeBrowser().finally(() => process.exit(130));
+  });
+}
+
+try {
 const ctx = await browser.newContext({
   viewport: { width: W, height: H },
   deviceScaleFactor: 1,
   hasTouch: MOBILE,
   isMobile: MOBILE,
+});
+// 截图与路线自检不需要真实鼠标锁定；在页面脚本执行前拦截原生 requestPointerLock，防止新版无头 Chrome 调用 user32!ClipCursor 锁住双屏实体鼠标
+await ctx.addInitScript(() => {
+  Element.prototype.requestPointerLock = function requestPointerLockDisabled() {
+    return Promise.resolve();
+  };
+  Document.prototype.exitPointerLock = function exitPointerLockDisabled() {};
 });
 const page = await ctx.newPage();
 const logs = [];
@@ -63,14 +83,14 @@ page.on('pageerror', (e) => emit('[pageerror] ' + e.message + '\n' + (e.stack ||
 page.on('crash', () => emit('[crash] 页面进程崩溃'));
 browser.on('disconnected', () => emit('[disconnected] 浏览器已断开'));
 
-const url = pathToFileURL(path.join(root, 'dist', (flags.page || 'index') + '.html')).href + `?debug=1&q=${Q}&autostart=1${MOBILE ? '&touch=1' : ''}`;
+const url = pathToFileURL(path.join(root, 'dist', (flags.page || 'index') + '.html')).href + `?debug=1&nolock=1&q=${Q}&autostart=1${MOBILE ? '&touch=1' : ''}`;
 const t0 = Date.now();
 await page.goto(url);
 try {
   await page.waitForFunction(() => window.__game && window.__game.isReady === true, null, { timeout: 90000 });
 } catch (e) {
   console.log('等待就绪超时');
-  await browser.close();
+  await closeBrowser();
   process.exit(1);
 }
 console.log('ready in', ((Date.now() - t0) / 1000).toFixed(1), 's');
@@ -121,4 +141,7 @@ if (logs.length) {
 } else {
   console.log('console: 无错误或警告');
 }
-await browser.close();
+} finally {
+  await closeBrowser();
+  process.exit(process.exitCode || 0);
+}

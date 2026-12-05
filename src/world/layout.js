@@ -10,6 +10,7 @@ import { buildRiver } from '../arch/river.js';
 import { registerProps, placeVat, placeDing, placeRiguang, placeJialiang, placeJinshandian } from '../props/props.js';
 import { registerTreeKit, buildTree, buildShrub } from '../props/tree.js';
 import { buildRockery } from '../props/rockery.js';
+import { buildRoofMap } from './roofmap.js';
 
 const PI = Math.PI;
 const WALLS = Array(3).fill('wall');
@@ -1159,4 +1160,5 @@ export function buildWorld(app) {
   c.zone(-50, -523, 50, -516);
 
   app.batch.build(app.worldRoot, app.reg);
+  buildRoofMap();
 }
